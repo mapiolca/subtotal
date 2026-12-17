@@ -13,6 +13,55 @@ include_once DOL_DOCUMENT_ROOT.'/comm/propal/class/propal.class.php';
 
 class ActionsSubtotal
 {
+	/**
+	 * Preserve the native conversion and only attach annotations to matching services.
+	 * @param array{objFrom?:CommonObject|null} $parameters
+	 * @param CommonObject $object
+	 * @param string $action
+	 * @param HookManager $hookmanager
+	 * @return int
+	 */
+	public function createFrom($parameters, &$object, &$action, $hookmanager)
+	{
+		global $user, $langs;
+		$source = $parameters['objFrom'] ?? null;
+		if (!($object instanceof Contrat) || !($source instanceof Propal || $source instanceof Commande)
+			|| empty($object->id) || empty($source->id) || empty($source->lines)
+			|| !isModEnabled('subtotal') || !$user->hasRight('contrat', 'lire') || !$user->hasRight('contrat', 'creer')
+			|| ($source instanceof Propal ? !$user->hasRight('propal', 'lire') : !$user->hasRight('commande', 'lire'))) {
+			return 0;
+		}
+		require_once __DIR__.'/subtotalcompatibility.class.php';
+		if (!SubtotalCompatibility::isFeatureAvailable('contracts')
+			|| !checkUserAccessToObject($user, array($source->element), $source->id, $source->table_element)
+			|| !checkUserAccessToObject($user, array('contrat'), $object->id)
+			|| (int) $source->socid !== (int) $object->socid) {
+			return 0;
+		}
+		$target = new Contrat($this->db);
+		if ($target->fetch($object->id) <= 0 || (int) $target->status !== Contrat::STATUS_DRAFT
+			|| (int) $target->socid !== (int) $source->socid || (int) $target->entity !== (int) $source->entity) {
+			return 0;
+		}
+		foreach ($source->lines as $line) {
+			if (TSubtotal::isTitle($line) || TSubtotal::isFreeText($line)) {
+				require_once __DIR__.'/subtotalcontract.class.php';
+				$layout = new SubtotalContract($this->db, (int) $target->id, (int) $target->entity);
+				$result = $layout->import($source->lines);
+				if ($result === 0) {
+					$langs->load('subtotal@subtotal');
+					setEventMessages($langs->trans('STContractImportError'), null, 'warnings');
+				} elseif ($result < 0) {
+					$langs->load('subtotal@subtotal');
+					$this->error = $langs->trans('STContractImportError');
+					return -1;
+				}
+				break;
+			}
+		}
+		return 0;
+	}
+
 	/** @var DoliDB */
 	public $db;
 
@@ -212,6 +261,9 @@ class ActionsSubtotal
 
     function formObjectOptions($parameters, &$object, &$action, $hookmanager)
     {
+		if ($object instanceof Contrat) {
+			return 0;
+		}
       	global $langs,$db,$user, $conf;
 
 		$langs->load('subtotal@subtotal');
@@ -320,7 +372,7 @@ class ActionsSubtotal
 		return 0;
 	}
 
-	function printNewFormat(&$object, &$conf, &$langs, $idvar)
+	function printNewFormat(&$object, &$conf, &$langs, $idvar, $contractLayout = null)
 	{
 		global $user;
 		if (!empty($user->socid)) return false;
@@ -332,6 +384,10 @@ class ActionsSubtotal
 		$freeTextEditorHtml = $freeTextEditor->Create(1);
 		$canWriteDocument = false;
 		switch ($object->element) {
+			case 'contrat':
+				$canWriteDocument = $contractLayout instanceof SubtotalContract && $user->hasRight('contrat', 'lire') && $user->hasRight('contrat', 'creer');
+				if (!$canWriteDocument || !SubtotalAccess::isEditable($object)) return false;
+				break;
 			case 'propal': $canWriteDocument = $user->hasRight('propal', 'lire') && $user->hasRight('propal', 'creer'); break;
 			case 'commande': $canWriteDocument = $user->hasRight('commande', 'lire') && $user->hasRight('commande', 'creer'); break;
 			case 'facture':
@@ -347,8 +403,28 @@ class ActionsSubtotal
 		}
 		$freeTextConfig = array('url' => dol_buildpath('/subtotal/script/freetext.php', 1), 'element' => $object->element,
 			'elementid' => (int) $object->id, 'token' => currentToken(), 'canManage' => $canManageFreeText, 'labels' => $freeTextLabels);
+		$titleSource = $object;
+		if ($contractLayout instanceof SubtotalContract) {
+			$freeTextConfig['revision'] = $contractLayout->revision();
+			if ($contractLayout->lines) {
+				$positions = '<br><label for="subtotal_line_position">'.$langs->trans('Position').'</label> ';
+				$positions .= '<select id="subtotal_line_position" name="subtotal_line_position"><option value="0">'.$langs->trans('STContractEnd').'</option>';
+				for ($rank = 1; $rank <= count($contractLayout->lines); $rank++) {
+					$positions .= '<option value="'.$rank.'">'.$langs->trans('STContractBefore', $rank).'</option>';
+				}
+				$freeTextConfig['positions'] = $positions.'</select>'.ajax_combobox('subtotal_line_position');
+			}
+			// Only the selector receives virtual titles. Leave the native contract lines intact.
+			$titleSource = (object) array('lines' => array());
+			foreach ($contractLayout->blocks as $key => $block) {
+				if ($block['depth'] >= 1 && $block['depth'] <= 9) {
+					$titleSource->lines[] = (object) array('special_code' => TSubtotal::$module_number, 'product_type' => 9,
+						'qty' => $block['depth'], 'label' => $block['label'], 'desc' => '', 'rang' => $key, 'id' => $key);
+				}
+			}
+		}
 		$freeTextButton = $canManageFreeText ? '<a href="#" id="subtotal-manage-freetext" title="'.dol_escape_htmltag($langs->transnoentities('SubtotalFreeTextManage')).'" aria-label="'.dol_escape_htmltag($langs->transnoentities('SubtotalFreeTextManage')).'"><span class="fa fa-plus-circle valignmiddle paddingleft" aria-hidden="true"></span></a>' : '';
-		print '<script src="'.dol_buildpath('/subtotal/js/freetext.js', 1).'"></script>';
+		print '<script src="'.dol_buildpath('/subtotal/js/freetext.js', 1).'?v='.filemtime(__DIR__.'/../js/freetext.js').'"></script>';
 
 		$jsData = array(
 			'conf' => array(
@@ -385,12 +461,16 @@ class ActionsSubtotal
 
 		?>
 			<!-- SubTotal action printNewFormat -->
-		 	<script type="text/javascript">
+			<script type="text/javascript" <?php if (version_compare(DOL_VERSION, '17.0.0', '>=')) print 'nonce="'.getNonce().'"'; ?>>
 				$(document).ready(function() {
 					let jsSubTotalData = <?php print json_encode($jsData); ?>;
 					let subtotalFreeTextConfig = <?php print json_encode($freeTextConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 
-					if (jsSubTotalData.conf.groupBtn == 0) {
+					if (subtotalFreeTextConfig.element === 'contrat') {
+						const bar = $('#st-contract-actions');
+						if (!bar.length || bar.children().length) return;
+						bar.append(jsSubTotalData.buttons);
+					} else if (jsSubTotalData.conf.groupBtn == 0) {
 
 						let targetContainer;
 
@@ -434,7 +514,7 @@ class ActionsSubtotal
 
 						 if (typeof show_under_title != 'undefined' && show_under_title)
 						 {
-							 var selectUnderTitle = <?php echo json_encode(getHtmlSelectTitle($object, true)); ?>;
+							 var selectUnderTitle = <?php echo json_encode(getHtmlSelectTitle($titleSource, true)); ?>;
 							 dialog_html += selectUnderTitle + '<br /><br />';
 						 }
 
@@ -454,7 +534,9 @@ class ActionsSubtotal
 							dialog_html += '<input id="sub-total-title" size="30" value="" placeholder="'+label+'" />';
 						}
 
-						if(jsSubTotalData.conf.MAIN_VIEW_LINE_NUMBER) {
+						if (subtotalFreeTextConfig.positions) {
+							dialog_html += subtotalFreeTextConfig.positions;
+						} else if (jsSubTotalData.conf.MAIN_VIEW_LINE_NUMBER) {
 							dialog_html += '&emsp;<input style="max-width: 80px;" id="subtotal_line_position" name="subtotal_line_position" type="number" min="0" step="1" size="1" text-align="right" placeholder="' + jsSubTotalData.langs.Position + '" />';
 						}
 
@@ -497,11 +579,11 @@ class ActionsSubtotal
 									params.free_text = $(this).find('select[name=free_text]').val();
 									params.level = $(this).find('select[name=subtotal_line_level]').val();
 									params.token = $(this).find('input[name=token]').val();
-									if (action === 'addFreeTxt') {
+									if (action === 'addFreeTxt' || subtotalFreeTextConfig.element === 'contrat') {
 										var insertionDialog = $(this);
 										window.SubtotalFreeText.insert(insertionDialog, subtotalFreeTextConfig, params).done(function (data) {
 											insertionDialog.dialog('close');
-											document.location.href = url_to + '&gotoline=' + (params.rank || 0) + '#row-' + data.id;
+											document.location.href = url_to + '&gotoline=' + (params.rank || 0) + (subtotalFreeTextConfig.element === 'contrat' ? '#row-st-' : '#row-') + data.id;
 										});
 										return;
 									}
@@ -532,6 +614,12 @@ class ActionsSubtotal
 	                            }
 	                        }
 	                     });
+						if (subtotalFreeTextConfig.positions) {
+							var dialog = $('#dialog-prompt-subtotal');
+							dialog.find('select[name=under_title]').on('change.subtotalPosition', function () {
+								dialog.find('#subtotal_line_position').prop('disabled', Number(this.value) > 0);
+							}).trigger('change.subtotalPosition');
+						}
 					     window.SubtotalFreeText.attach($('#dialog-prompt-subtotal'), subtotalFreeTextConfig);
 					}
 
@@ -751,6 +839,9 @@ class ActionsSubtotal
 	 */
 	function doActions($parameters, &$object, $action, $hookmanager)
 	{
+		if ($object instanceof Contrat) {
+			return 0;
+		}
 		global $db, $conf, $langs,$user;
 		$contextArray = array();
 		if (isset($parameters['context'])) $contextArray = explode(':', $parameters['context']);
@@ -3848,7 +3939,36 @@ class ActionsSubtotal
     }
 
 	function addMoreActionsButtons($parameters, &$object, &$action, $hookmanager) {
-		global $langs, $db;
+		global $langs, $db, $user, $conf;
+		if ($object instanceof Contrat) {
+			require_once __DIR__.'/subtotalcompatibility.class.php';
+			if (!isModEnabled('subtotal') || !SubtotalCompatibility::isFeatureAvailable('contracts')
+				|| !empty($user->socid) || !$user->hasRight('contrat', 'lire') || empty($object->id)
+				|| !checkUserAccessToObject($user, array('contrat'), $object->id)
+				|| !in_array((int) $object->entity, array_map('intval', explode(',', getEntity('contract'))), true)) {
+				return 0;
+			}
+			require_once __DIR__.'/subtotalcontract.class.php';
+			require_once __DIR__.'/../lib/subtotal_contract.lib.php';
+			$langs->load('subtotal@subtotal');
+			$layout = new SubtotalContract($this->db, (int) $object->id, (int) $object->entity);
+			if (!$layout->load()) {
+				setEventMessages($langs->trans('STContractError'), null, 'errors');
+				return 0;
+			}
+			$edit = empty($user->socid) && $user->hasRight('contrat', 'creer') && (int) $object->status === Contrat::STATUS_DRAFT;
+			if ($layout->blocks) {
+				print '<div id="st-contract-rows" hidden>';
+				subtotalPrintContract($layout, $langs, array_fill_keys(array_keys($layout->lines), ''), dol_buildpath('/subtotal/contract.php', 1).'?id='.(int) $object->id, $edit, true);
+				print '</div><script src="'.dol_buildpath('/subtotal/js/contract.js', 1).'"></script>';
+			}
+			if ($edit && getDolGlobalInt('SUBTOTAL_ALLOW_ADD_BLOCK')) {
+				require_once __DIR__.'/../lib/subtotal.lib.php';
+				print '<span class="inline-block" id="st-contract-actions"></span>';
+				$this->printNewFormat($object, $conf, $langs, 'id', $layout);
+			}
+			return 0;
+		}
 
 		if ($object->statut == 0 && getDolGlobalString('SUBTOTAL_MANAGE_COMPRIS_NONCOMPRIS') && $action != 'editline')
 		{

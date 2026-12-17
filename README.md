@@ -1,4 +1,21 @@
-# Subtotal 4.1.1
+# Subtotal 4.2.0
+
+## Contrats
+
+À partir de Dolibarr 20, activez Contrats puis réactivez Subtotal après mise à jour pour installer la table `subtotal_contract` et actualiser les hooks et onglets. Les contrats existants démarrent sans annotation. Aucun fichier du core à remplacer.
+
+Sur la fiche d’un contrat brouillon, utilisez **Ajouter un titre**, **Ajouter un sous-total** ou **Ajouter une ligne de texte** comme sur un devis. Le réglage d’ajout de blocs de Subtotal doit être actif. Le menu groupé, les boutons séparés, les niveaux et les textes prédéfinis suivent les mêmes réglages. Un titre peut précéder la première prestation. Ajoutez ensuite les prestations puis le sous-total du niveau correspondant. Choisissez une position avant une prestation ou en fin de contrat. Utilisez les flèches pour déplacer une annotation d’une prestation à la fois. Si le titre et le sous-total suivent tous deux la prestation, remontez le titre pour inclure son montant. Les annotations ajoutées sur la fiche se suppriment individuellement.
+
+L’onglet **Sous-totaux** permet aussi de définir un bloc sur une plage existante. Avec le droit de création de contrats, sélectionnez sur un brouillon la première et la dernière prestation incluses, un niveau de 1 à 9 et un titre. Le sous-total additionne les montants HT natifs, chaque prestation une seule fois par bloc. Un texte libre se place avant ou après une prestation. Le droit de lecture suffit pour consulter les regroupements après validation.
+
+- Modifier les bornes déplace ou redimensionne le bloc. À taille égale, les sous-titres et textes suivent le déplacement ou la duplication. Pour une autre taille, seules les bornes du titre choisi changent. Supprimer un titre conserve les autres annotations.
+- Les bornes suivent les identifiants des lignes. Après suppression ou déplacement d’une prestation, corriger toute plage signalée comme invalide. Les montants manquants sont affichés par un tiret.
+- À la création depuis un devis ou une commande par la fiche native, les titres non vides et les textes sont repris une fois pour le même tiers et la même entité, sous réserve des droits de lecture et de création. Le réglage CONTRACT_SUPPORT_PRODUCTS est respecté. Une correspondance ambiguë laisse le contrat sans annotations et affiche un avertissement.
+- Aucune prestation créée ou déplacée par Subtotal. Le cycle de vie des services, la facturation, les modèles PDF/ODT et l’API restent inchangés. La structure reste attachée à l’entité du contrat et est supprimée avec lui.
+
+Test isolé avec PDO SQLite : `php -d extension=pdo_sqlite test/contract_test.php`. Les verrous MySQL/MariaDB et le parcours web restent à vérifier sur instance.
+
+## Documents commerciaux
 
 Gestion des textes prédéfinis directement depuis les documents, avec un droit dédié.
 

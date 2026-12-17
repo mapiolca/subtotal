@@ -15,6 +15,10 @@ require_once __DIR__.'/../class/subtotalfreetext.class.php';
 require_once __DIR__.'/../class/subtotalaccess.class.php';
 require_once __DIR__.'/../class/subTotalJsonResponse.class.php';
 require_once __DIR__.'/../lib/subtotal_freetext.lib.php';
+/** @var DoliDB $db */
+/** @var User $user */
+/** @var Translate $langs */
+/** @var Conf $conf */
 $langs->loadLangs(array('main', 'errors', 'admin', 'subtotal@subtotal'));
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store');
@@ -37,12 +41,29 @@ if ($action === '' && $_SERVER['REQUEST_METHOD'] !== 'GET') subtotalFreeTextErro
 
 $element = SubtotalAccess::normalizeElement(GETPOST('element', 'aZ09'));
 $elementid = GETPOSTINT('elementid');
-$object = SubtotalAccess::fetchObject($element, $elementid);
-if (!is_object($object) || empty($object->entity) || !SubtotalAccess::isObjectEntityAllowed($object)) subtotalFreeTextError('ErrorRecordNotFound', 404);
+if ($element === 'contrat') {
+	require_once __DIR__.'/../class/subtotalcompatibility.class.php';
+	if (!SubtotalCompatibility::isFeatureAvailable('contracts') || $elementid <= 0
+		|| !$user->hasRight('contrat', 'lire') || !$user->hasRight('contrat', 'creer')) {
+		subtotalFreeTextError('NotEnoughPermissions', 403);
+	}
+	require_once DOL_DOCUMENT_ROOT.'/contrat/class/contrat.class.php';
+	restrictedArea($user, 'contrat', $elementid);
+	$object = new Contrat($db);
+	if ($object->fetch($elementid) <= 0 || !in_array((int) $object->entity, array_map('intval', explode(',', getEntity('contract'))), true)) {
+		subtotalFreeTextError('ErrorRecordNotFound', 404);
+	}
+} else {
+	$object = SubtotalAccess::fetchObject($element, $elementid);
+}
+if (!is_object($object) || empty($object->entity) || ($element !== 'contrat' && !SubtotalAccess::isObjectEntityAllowed($object))) subtotalFreeTextError('ErrorRecordNotFound', 404);
 
 // Functional rights are direct native calls. The native parent scope remains an independent check.
 $canWrite = false;
 switch ($element) {
+	case 'contrat':
+		$canWrite = $user->hasRight('contrat', 'lire') && $user->hasRight('contrat', 'creer');
+		break;
 	case 'propal':
 		$canWrite = $user->hasRight('propal', 'lire') && $user->hasRight('propal', 'creer');
 		if ($canWrite) restrictedArea($user, 'propal', $object->id);
@@ -90,7 +111,24 @@ if ($action !== '') {
 		print $response->getJsonResponse();
 		exit;
 	}
-	if ($action === 'insert') {
+	if ($action === 'insert' && $element === 'contrat') {
+		require_once __DIR__.'/../class/subtotalcontract.class.php';
+		$kind = GETPOST('kind', 'aZ09', 2);
+		$level = GETPOSTINT('level', 2) ?: 1;
+		if (!in_array($kind, array('add_title_line', 'add_total_line', 'add_free_text'), true) || $level < 1 || $level > 9) {
+			subtotalFreeTextError('SubtotalAjaxUnknownAction', 400);
+		}
+		$code = $kind === 'add_free_text' ? 50 : ($kind === 'add_title_line' ? $level : 100 - $level);
+		$label = trim(dol_string_nohtmltag(SubtotalFreeText::sanitizeContent(GETPOST('content', 'restricthtml', 2)), 0));
+		if ($label === '' && $code !== 50) {
+			$label = $langs->transnoentities($code < 10 ? 'Title' : 'STContractSubtotal');
+		}
+		if ($label === '') subtotalFreeTextError('SubtotalFreeTextContentRequired', 422);
+		$layout = new SubtotalContract($db, $elementid, (int) $object->entity);
+		$id = $layout->insertRow(GETPOST('revision', 'aZ09', 2), $code, $label, GETPOSTINT('rank', 2), GETPOSTINT('under_title', 2));
+		if (!$id) subtotalFreeTextError('STContractError', 409);
+		$response->data = array('id' => $id);
+	} elseif ($action === 'insert') {
 		require_once __DIR__.'/../class/subtotal.class.php';
 		$content = SubtotalFreeText::sanitizeContent(GETPOST('content', 'restricthtml'));
 		if (trim($content) === '') subtotalFreeTextError('SubtotalFreeTextContentRequired', 422);

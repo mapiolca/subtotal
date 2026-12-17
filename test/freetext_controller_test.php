@@ -12,7 +12,7 @@ if ($case === '') {
 	$cases = array('create', 'without-right', 'admin-without-right', 'admin-with-right', 'external', 'external-active', 'external-insert', 'without-document-right',
 		'outside-business-scope', 'validated', 'other-entity-document', 'shared-document', 'entity-two', 'existing-without-right',
 		'without-token', 'csrf-cleared-post', 'csrf-cleared-get', 'get-mutation', 'conflict', 'server-error', 'deleted', 'replay', 'module-off',
-		'insert-propal', 'insert-commande', 'insert-facture', 'insert-facturerec', 'insert-supplier_proposal', 'insert-order_supplier', 'insert-invoice_supplier', 'insert-empty');
+		'insert-propal', 'insert-commande', 'insert-facture', 'insert-facturerec', 'insert-supplier_proposal', 'insert-order_supplier', 'insert-invoice_supplier', 'insert-empty', 'contract-title', 'contract-total', 'contract-text', 'contract-denied', 'contract-validated', 'contract-stale');
 	foreach ($cases as $scenario) {
 		$command = escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' '.escapeshellarg($argv[1]).' '.escapeshellarg($scenario);
 		passthru($command, $exit);
@@ -93,6 +93,34 @@ if (strpos($case, 'insert-') === 0) {
 	$fixtureParent->lines[] = (object) array('id' => 1, 'rang' => 1, 'qty' => 1, 'product_type' => 9, 'special_code' => 104777);
 	if ($element === 'empty') { $_POST['content'] = ''; $expectedStatus = 422; }
 }
+if (strpos($case, 'contract-') === 0) {
+	require_once __DIR__.'/../class/subtotalcontract.class.php';
+	class ContractControllerDB extends FreeTextTestDB {
+		public $insertSql = '';
+		public function query($sql) {
+			if (strpos($sql, 'SELECT rowid FROM fixture_contrat ') === 0) return new ArrayIterator(array(array('rowid' => 1)));
+			if (strpos($sql, 'SELECT d.rowid') === 0 || strpos($sql, 'SELECT rowid, fk_first') === 0) return new ArrayIterator();
+			if (strpos($sql, 'INSERT INTO fixture_subtotal_contract ') === 0) {
+				$this->insertSql = $sql;
+				return true;
+			}
+			return parent::query($sql);
+		}
+		public function last_insert_id($table) { return 45; }
+	}
+	if (!class_exists('DoliDB')) class_alias('ContractControllerDB', 'DoliDB');
+	$db = new ContractControllerDB();
+	$conf->modules['contract'] = 1;
+	$conf->modules['contrat'] = 1;
+	$fixtureParent->element = 'contrat';
+	$_POST['element'] = 'contrat';
+	$_POST['action'] = 'insert';
+	$_POST['kind'] = $case === 'contract-total' ? 'add_total_line' : ($case === 'contract-text' ? 'add_free_text' : 'add_title_line');
+	$_POST['revision'] = (new SubtotalContract($db, 1, 1))->revision();
+	if ($case === 'contract-denied') { $user->document = false; $expectedStatus = 403; }
+	if ($case === 'contract-validated') { $fixtureParent->status = 1; $expectedStatus = 403; }
+	if ($case === 'contract-stale') { $_POST['revision'] = 'stale'; $expectedStatus = 409; }
+}
 if ($expectedStatus !== 200) $expectedResult = 0;
 $initialRows = $db->rows;
 function restrictedArea($user, ...$args) { global $scope; if (!$scope) subtotalFreeTextError('NotEnoughPermissions', 403); return 1; }
@@ -103,6 +131,11 @@ $source = file_get_contents(__DIR__.'/../script/freetext.php');
 $source = substr($source, strpos($source, "require_once __DIR__.'/../class/subtotalfreetext.class.php'"));
 $source = str_replace('__DIR__', var_export(realpath(__DIR__.'/../script'), true), $source);
 $source = str_replace('SubtotalAccess::fetchObject($element, $elementid)', '$fixtureParent', $source, $replaced);
+if (strpos($case, 'contract-') === 0) {
+	$source = str_replace("require_once DOL_DOCUMENT_ROOT.'/contrat/class/contrat.class.php';", '', $source);
+	$source = str_replace('new Contrat($db)', '$fixtureParent', $source);
+	$source = str_replace('$object->fetch($elementid)', '1', $source);
+}
 if ($replaced !== 1) throw new RuntimeException('Parent fixture boundary changed');
 ob_start();
 register_shutdown_function(function () use ($case, $expectedStatus, $expectedResult, $initialRows) {
@@ -112,6 +145,11 @@ register_shutdown_function(function () use ($case, $expectedStatus, $expectedRes
 	$status = http_response_code() ?: 200;
 	if (!is_array($data) || $status !== $expectedStatus || $data['result'] !== $expectedResult || $data['newToken'] !== 'fixturetoken') {
 		fwrite(STDERR, $case.': status '.$status.' response '.$output."\n"); exit(1);
+	}
+	if (strpos($case, 'contract-') === 0) {
+		$code = $case === 'contract-total' ? 99 : ($case === 'contract-text' ? 50 : 1);
+		if ($expectedResult && ($data['data']['id'] !== 45 || strpos($db->insertSql, 'VALUES (1, 1, 0, 0, '.$code.',') === false)) exit(1);
+		if (!$expectedResult && $db->insertSql !== '') exit(1);
 	}
 	if (($expectedResult === 0 || $case === 'replay') && $db->rows !== $initialRows) { fwrite(STDERR, "Refused/replayed operation mutated data\n"); exit(1); }
 	if ($case === 'conflict' && $data['msg'] !== 'Texte modifié : rechargez avant de réessayer.') { fwrite(STDERR, "JSON conflict message must contain decoded UTF-8 text\n"); exit(1); }

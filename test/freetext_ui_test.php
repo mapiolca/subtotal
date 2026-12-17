@@ -83,7 +83,7 @@ $fixtures = array('form' => $blankForm, 'richForm' => $richForm, 'list' => $list
 <link rel="stylesheet" href="/_core/includes/jquery/plugins/select2/dist/css/select2.min.css">
 <link rel="stylesheet" href="/_core/theme/common/fontawesome-5/css/all.min.css">
 <style>body{font:14px Arial;margin:20px}.hideobject{display:none}.centpercent{width:100%}td,th{padding:7px;text-align:left}.oddeven{background:#fafafa}.liste_titre{background:#eee}.right{text-align:right}.div-table-responsive-no-min{overflow:auto}.error{background:#fee;padding:10px}.button{margin:5px}.ui-dialog-content{overflow:auto}.pagination{display:inline-block;padding:4px}.parentonrightofpage{display:inline-block;max-width:100%}textarea{max-width:100%}</style>
-<h1>Recette isolée — Subtotal 4.1.1</h1><p>Composants natifs ; données et réponses Ajax simulées. Aucun accès à une instance ERP.</p>
+<h1>Recette isolée — Subtotal 4.2.0</h1><p>Composants natifs ; données et réponses Ajax simulées. Aucun accès à une instance ERP.</p>
 <button id="open">Ouvrir l’insertion</button> <button id="run">Exécuter les scénarios</button> <label><input type="checkbox" id="rich"> Éditeur natif</label>
 <pre id="results"></pre><div id="inserted"></div>
 <script src="/_core/includes/jquery/js/jquery.min.js"></script><script src="/_core/includes/jquery/js/jquery-ui.min.js"></script>
@@ -103,6 +103,27 @@ $externalResult = $hooks->printNewFormat($object, $conf, $langs, 'id');
 $externalOutput = ob_get_clean();
 if ($externalResult !== false || $externalOutput !== '') throw new RuntimeException('External users must not receive the insertion dialog');
 $user->socid = 0;
+require_once __DIR__.'/../class/subtotalcontract.class.php';
+$contract = (object) array('element' => 'contrat', 'id' => 3, 'status' => 0);
+$layout = (new ReflectionClass(SubtotalContract::class))->newInstanceWithoutConstructor();
+$layout->lines = array(42 => (object) array('rowid' => 42));
+$layout->blocks = array(7 => array('first' => 0, 'last' => 0, 'depth' => 1, 'label' => 'Contract heading'));
+foreach (array(0, 1) as $explode) {
+	$conf->global->SUBTOTAL_FORCE_EXPLODE_ACTION_BTN = $explode;
+	ob_start();
+	$hooks->printNewFormat($contract, $conf, $langs, 'id', $layout);
+	$markup = ob_get_clean();
+	if (!preg_match('/let jsSubTotalData = (.+);/', $markup, $matches)) throw new RuntimeException('Missing contract controls');
+	$buttons = json_decode($matches[1], true)['buttons'];
+	if (!preg_match('/let subtotalFreeTextConfig = (.+);/', $markup, $config)
+		|| strpos(json_decode($config[1], true)['positions'], '<option value="1">') === false) {
+		throw new RuntimeException('Missing position before first service');
+	}
+	foreach (array('add_title_line', 'add_total_line', 'add_free_text') as $button) {
+		if (strpos($buttons, $button) === false) throw new RuntimeException('Missing contract action '.$button);
+	}
+}
+unset($conf->global->SUBTOTAL_FORCE_EXPLODE_ACTION_BTN);
 $hooks->printNewFormat($object, $conf, $langs, 'id');
 ?>
 <script>var fixtures=<?php echo json_encode($fixtures, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
