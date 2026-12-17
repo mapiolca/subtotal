@@ -5,6 +5,8 @@
 
 /**
  * Layout attached to a previously authorized contract. Depth 0 is a note before a service, -1 a trailing note.
+ * Standalone card rows use first=0, last=preceding service (0 at start).
+ * Their depth stores the historical Subtotal quantity code (1..9, 50, 91..99).
  * @phpstan-type Block array{first:int,last:int,depth:int,label:string}
  * @phpstan-type Service object{rowid:int|string,description:?string,label:?string,total_ht:numeric-string|float|int|null,fk_product:int|string|null,qty:numeric-string|float|int}
  */
@@ -73,6 +75,40 @@ class SubtotalContract
 	}
 
 	/**
+	 * Insert a single card row at a service boundary, including before the first service.
+	 * @return int New annotation ID, or zero on stale/invalid input or storage failure.
+	 */
+	public function insertRow(string $revision, int $code, string $label, int $rank, int $under): int
+	{
+		$db = $this->db;
+		if (trim($label) === '' || $rank < 0 || !in_array($code, array_merge(range(1, 9), array(50), range(91, 99)), true)
+			|| !$db->begin()) {
+			return 0;
+		}
+		if (!$this->load(true) || !hash_equals($this->revision(), $revision) || $rank > count($this->lines) + 1) {
+			$db->rollback();
+			return 0;
+		}
+		$keys = array_keys($this->lines);
+		$anchor = $keys[($rank ?: count($keys) + 1) - 2] ?? 0;
+		if ($under > 0) {
+			$title = $this->blocks[$under] ?? null;
+			if (!$title || $title['depth'] < 1 || $title['depth'] > 9 || isset($this->invalid($this->blocks)[$under])) {
+				$db->rollback();
+				return 0;
+			}
+			$anchor = $title['first'] ? ($keys[array_search($title['first'], $keys, true) - 1] ?? 0) : $title['last'];
+		}
+		$row = array('first' => 0, 'last' => $anchor, 'depth' => $code, 'label' => $label);
+		$id = $this->write($row) ? (int) $db->last_insert_id(MAIN_DB_PREFIX.'subtotal_contract') : 0;
+		if ($id <= 0 || !$db->commit()) {
+			$db->rollback();
+			return 0;
+		}
+		return $id;
+	}
+
+	/**
 	 * Reject missing, reversed or crossing boundaries, including after native reordering.
 	 * @param array<int,Block> $blocks
 	 * @return array<int,bool> Invalid IDs
@@ -84,6 +120,12 @@ class SubtotalContract
 		$ends = array();
 		$starts = array();
 		foreach ($blocks as $id => $b) {
+			if (!$b['first']) {
+				if ($b['last'] && !isset($pos[$b['last']])) {
+					$bad[$id] = true;
+				}
+				continue;
+			}
 			$first = $pos[$b['first']] ?? -1;
 			$last = $pos[$b['last']] ?? -1;
 			if ($first < 0 || $last < $first || $b['depth'] < -1 || $b['depth'] > 9 || trim($b['label']) === ''
@@ -118,9 +160,11 @@ class SubtotalContract
 	public function totals(): array
 	{
 		$bad = $this->invalid($this->blocks);
-		$totals = $starts = $open = array();
+		$totals = $starts = $open = $markers = array();
 		foreach ($this->blocks as $id => $block) {
-			if ($block['depth'] > 0 && !isset($bad[$id])) {
+			if (!$block['first'] && !isset($bad[$id])) {
+				$markers[$block['last']][$id] = $block['depth'];
+			} elseif ($block['depth'] > 0 && !isset($bad[$id])) {
 				$starts[$block['first']][] = $id;
 			}
 		}
@@ -133,6 +177,27 @@ class SubtotalContract
 				if ($this->blocks[$id]['last'] === $key) {
 					$totals[$id] = $open[$id] === null ? null : (float) price2num($open[$id], 'MT');
 					unset($open[$id]);
+				}
+			}
+		}
+		// Each level counts native amounts once, independently of other subtotals.
+		$sums = array_fill(1, 9, 0.0);
+		foreach (array(0 => null) + $this->lines as $key => $line) {
+			if ($line !== null) {
+				foreach ($sums as $level => $sum) {
+					$sums[$level] = $sum !== null && is_numeric($line->total_ht) ? $sum + (float) $line->total_ht : null;
+				}
+			}
+			foreach ($markers[$key] ?? array() as $id => $code) {
+				if ($code === 50) {
+					continue;
+				}
+				$level = $code > 90 ? 100 - $code : $code;
+				if ($code > 90) {
+					$totals[$id] = isset($sums[$level]) ? (float) price2num($sums[$level], 'MT') : null;
+				}
+				for ($i = $level; $i <= 9; $i++) {
+					$sums[$i] = 0.0;
 				}
 			}
 		}
@@ -166,7 +231,7 @@ class SubtotalContract
 	{
 		$changes = array($id => $block);
 		$old = $this->blocks[$copy ?: $id] ?? null;
-		if (!$old || $old['depth'] <= 0 || $block['depth'] <= 0 || isset($this->invalid($this->blocks)[$copy ?: $id])) {
+		if (!$old || !$old['first'] || $old['depth'] <= 0 || $block['depth'] <= 0 || isset($this->invalid($this->blocks)[$copy ?: $id])) {
 			return $changes;
 		}
 		$keys = array_keys($this->lines);
@@ -214,7 +279,7 @@ class SubtotalContract
 		} elseif ($ok) {
 			$changes = $this->relocate($id, $copy, $block);
 			$next = $changes + $this->blocks;
-			$ok = $changes && !array_intersect_key($changes, $this->invalid($next));
+			$ok = $block['first'] > 0 && $changes && !array_intersect_key($changes, $this->invalid($next));
 			foreach ($changes as $key => $change) {
 				if (!$ok || !$this->write($change, $key > 0 ? $key : 0)) {
 					$ok = false;

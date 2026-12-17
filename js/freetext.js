@@ -246,7 +246,14 @@
         if (dialog.data('subtotal-inserting')) return $.Deferred().reject().promise();
         dialog.data('subtotal-inserting', true);
         var buttons = dialog.dialog('widget').find('.ui-dialog-buttonpane button').prop('disabled', true);
-        return request(config, {action: 'insert', content: editorValue('sub-total-title'), under_title: params.under_title, rank: params.rank}, true)
+        var payload = {action: 'insert', content: editorValue('sub-total-title'), under_title: params.under_title, rank: params.rank};
+        if (config.element === 'contrat') {
+            payload.kind = params.action;
+            payload.level = params.level;
+            payload.revision = config.revision;
+            if (params.action !== 'add_free_text') payload.content = dialog.find('#sub-total-title').val();
+        }
+        return request(config, payload, true)
             .fail(function (error) { message(dialog, errorText(error, config)); })
             .always(function () { dialog.data('subtotal-inserting', false); buttons.prop('disabled', false); });
     }

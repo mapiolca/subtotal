@@ -14,9 +14,11 @@ function subtotalPrintContract($layout, $langs, array $names, string $url, bool 
 {
 	$bad = $layout->invalid($layout->blocks);
 	$totals = $layout->totals();
-	$start = $end = $trailing = array();
+	$start = $end = $trailing = $markers = array();
 	foreach ($layout->blocks as $id => $block) {
-		if ($block['depth'] < 0 && !isset($bad[$id])) {
+		if (!$block['first'] && !isset($bad[$id])) {
+			$markers[$block['last']][] = $id;
+		} elseif ($block['depth'] < 0 && !isset($bad[$id])) {
 			$trailing[$block['last']][] = $id;
 		} elseif (!isset($bad[$id])) {
 			$start[$block['first']][$id] = $block['depth'] ?: 10;
@@ -25,12 +27,15 @@ function subtotalPrintContract($layout, $langs, array $names, string $url, bool 
 			}
 		}
 	}
-	$actions = static function ($id) use ($edit, $url, $langs) {
+	$actions = static function ($id) use ($edit, $url, $langs, $layout) {
 		if (!$edit) {
 			return '';
 		}
 		$html = '';
 		foreach (array('edit' => 'Modify', 'copy' => 'Duplicate', 'remove' => 'Delete') as $mode => $key) {
+			if (!$layout->blocks[$id]['first'] && $mode !== 'remove') {
+				continue;
+			}
 			$html .= ' <a class="paddingleftonly" href="'.$url.'&amp;mode='.$mode.'&amp;block='.$id.'#stedit">'.$langs->trans($key).'</a>';
 		}
 		return $html;
@@ -40,7 +45,20 @@ function subtotalPrintContract($layout, $langs, array $names, string $url, bool 
 	foreach ($bad as $id => $unused) {
 		print '<tr class="oddeven"><td colspan="2" class="warning">'.$langs->trans('STContractRepair').' '.dol_escape_htmltag($layout->blocks[$id]['label']).'</td><td class="right">'.$actions($id).'</td></tr>';
 	}
-	if (!$names) {
+	$printMarkers = static function ($anchor) use ($markers, $layout, $totals, $actions) {
+		foreach ($markers[$anchor] ?? array() as $id) {
+			$block = $layout->blocks[$id];
+			$code = $block['depth'];
+			$text = nl2br(dol_escape_htmltag($block['label']));
+			$amount = $code > 90 ? (isset($totals[$id]) ? price($totals[$id]) : '—') : '';
+			$level = $code > 90 ? 100 - $code : $code;
+			print '<tr id="row-st-'.$id.'" class="'.($code > 90 ? 'liste_total' : 'oddeven').'"><td>';
+			print $code === 50 ? $text : '<strong>'.str_repeat('&nbsp;', 3 * ($level - 1)).$text.'</strong>';
+			print '</td><td class="right">'.$amount.'</td><td class="right">'.$actions($id).'</td></tr>';
+		}
+	};
+	$printMarkers(0);
+	if (!$names && !$layout->blocks) {
 		print '<tr class="oddeven"><td colspan="3" class="opacitymedium">'.$langs->trans('NoRecordFound').'</td></tr>';
 	}
 	foreach ($names as $key => $name) {
@@ -51,7 +69,7 @@ function subtotalPrintContract($layout, $langs, array $names, string $url, bool 
 			print '<tr class="oddeven"><td colspan="2">'.($level === 10 ? $text : '<strong>'.str_repeat('&nbsp;', 3 * ($level - 1)).$text.'</strong>').'</td><td class="right">'.$actions($id).'</td></tr>';
 		}
 		$value = $layout->lines[$key]->total_ht;
-		print '<tr class="oddeven"><td>'.dol_escape_htmltag($name).'</td><td class="right">'.(is_numeric($value) ? price($value) : '—').'</td><td></td></tr>';
+		print '<tr data-st-service="'.$key.'" class="oddeven"><td>'.dol_escape_htmltag($name).'</td><td class="right">'.(is_numeric($value) ? price($value) : '—').'</td><td></td></tr>';
 		$after = $end[$key] ?? array();
 		arsort($after);
 		foreach ($after as $id => $level) {
@@ -60,6 +78,7 @@ function subtotalPrintContract($layout, $langs, array $names, string $url, bool 
 		foreach ($trailing[$key] ?? array() as $id) {
 			print '<tr class="oddeven"><td colspan="2">'.nl2br(dol_escape_htmltag($layout->blocks[$id]['label'])).'</td><td class="right">'.$actions($id).'</td></tr>';
 		}
+		$printMarkers($key);
 	}
 	print '</table></div>';
 }

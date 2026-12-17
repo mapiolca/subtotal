@@ -32,6 +32,7 @@ class DoliDB
 	public $failCommit = false;
 	public function query($sql) { return $this->pdo->query(str_replace(' FOR UPDATE', '', $sql)); }
 	public function fetch_object($res) { return $res->fetchObject(); }
+	public function last_insert_id($table) { return $this->pdo->lastInsertId(); }
 	public function escape($text) { return substr($this->pdo->quote($text), 1, -1); }
 	public function begin() { return $this->pdo->beginTransaction(); }
 	public function commit() { return !$this->failCommit && $this->pdo->commit(); }
@@ -147,6 +148,7 @@ class Commande
 	public $lines = array();
 }
 $user = new class {
+	public $socid = 0;
 	public $allowed = true;
 	public $denied = '';
 	public function hasRight($module, $right) { return $this->denied !== $module.'.'.$right; }
@@ -178,5 +180,53 @@ foreach (array(new Propal(), new Commande()) as $origin) {
 	checkContract($converted->load() && count($converted->blocks) === 2 && array_values($converted->totals()) === array(99.0), 'Native conversion and trailing note');
 	$db->rollback();
 	checkContract($converted->load() && !$converted->blocks, 'Outer rollback');
+}
+$db->query('INSERT INTO erp_contrat VALUES (3,3,0)');
+$card = new SubtotalContract($db, 3, 3);
+checkContract($card->load(), 'Empty contract');
+$initial = $card->revision();
+$title = $card->insertRow($initial, 1, 'Installation', 0, 0);
+checkContract($title > 0 && !$card->insertRow($initial, 1, 'Duplicate', 0, 0), 'First heading and replay');
+$db->query("INSERT INTO erp_contratdet VALUES (10,3,1,'Labour','',15,2,1)");
+$card->load();
+checkContract($card->insertRow($card->revision(), 2, 'Parts', 0, 0), 'Nested heading');
+$db->query("INSERT INTO erp_contratdet VALUES (11,3,2,'Material','',25,2,1)");
+$card->load();
+$sub = $card->insertRow($card->revision(), 98, 'Parts subtotal', 0, 0);
+$card->load();
+$total = $card->insertRow($card->revision(), 99, 'Installation subtotal', 0, 0);
+$card->load();
+$note = $card->insertRow($card->revision(), 50, 'Note', 0, $title);
+$card->load();
+checkContract($note && $card->blocks[$note]['last'] === 0 && $card->totals()[$sub] === 25.0 && $card->totals()[$total] === 40.0, 'Independent card rows');
+checkContract(!$card->insertRow($card->revision(), 50, 'Invalid', 0, $total), 'Invalid title refused');
+checkContract(!$card->insertRow($card->revision(), 50, 'Invalid', 9, 0), 'Invalid position refused');
+ob_start();
+subtotalPrintContract($card, $langs, array(10 => 'Labour', 11 => 'Material'), 'contract.php?id=3', true);
+$rows = ob_get_clean();
+checkContract(strpos($rows, 'Installation') < strpos($rows, 'Labour') && strpos($rows, 'Material') < strpos($rows, 'Parts subtotal') && substr_count($rows, 'data-st-service') === 2, 'Card anchors');
+$db->query('UPDATE erp_contrat SET statut=1 WHERE rowid=3');
+checkContract(!$card->insertRow($card->revision(), 50, 'Invalid', 0, 0), 'Locked contract refused');
+function getEntity($module) { return '3'; }
+function getDolGlobalInt($key) { return $key === 'SUBTOTAL_ALLOW_ADD_BLOCK' ? 1 : 0; }
+function dol_buildpath($path, $type) { return $path; }
+$cardHooks = new class($db) extends ActionsSubtotal {
+	public function printNewFormat(&$object, &$conf, &$langs, $idvar, $contractLayout = null)
+	{
+		checkContract($contractLayout instanceof SubtotalContract && $idvar === 'id', 'Shared insertion dialog');
+		print 'shared-controls';
+	}
+};
+$conf = new stdClass();
+$action = 'reopen';
+foreach (array('allowed', 'validated', 'read-only', 'external', 'no-access') as $scenario) {
+	$user->denied = $scenario === 'read-only' ? 'contrat.creer' : '';
+	$user->allowed = $scenario !== 'no-access';
+	$user->socid = $scenario === 'external' ? 12 : 0;
+	$target->status = $scenario === 'validated' ? 1 : 0;
+	ob_start();
+	$cardHooks->addMoreActionsButtons(array('context' => 'contractcard'), $target, $action, null);
+	$output = ob_get_clean();
+	checkContract((strpos($output, 'shared-controls') !== false) === ($scenario === 'allowed'), 'Card buttons '.$scenario);
 }
 print "OK: contract layout, amounts, isolation, transactions, conversion and read-only rendering.\n";
