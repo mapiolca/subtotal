@@ -243,6 +243,8 @@ CompatibilityFeatureFreeTextEditor=Editor HTML de textos predefinidos
 CompatibilityFeatureFreeTextEditorDescription=Editor WYSIWYG nativo en ambos diálogos; el área de texto sigue disponible cuando está desactivado.
 CompatibilityReasonFreeTextEditor=Active el módulo WYSIWYG, CKEditor y su uso en los detalles para utilizar el editor HTML. El área de texto sigue disponible.
 
+STContractEnd=Al final del contrato
+STContractBefore=Antes del servicio n.º %s
 STContractTab=Subtotales
 STContractHelp=Seleccione el primer y el último servicio del bloque. Al mover o copiar a un intervalo del mismo tamaño se incluyen los subtítulos y los textos. Los servicios, la facturación y el PDF no cambian.
 STContractAfter=Texto libre después del primer servicio seleccionado

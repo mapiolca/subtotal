@@ -241,6 +241,8 @@ CompatibilityFeatureFreeTextEditor=Éditeur HTML des textes prédéfinis
 CompatibilityFeatureFreeTextEditorDescription=Éditeur WYSIWYG natif dans les deux modales ; zone de texte conservée lorsqu’il est désactivé.
 CompatibilityReasonFreeTextEditor=Activer le module WYSIWYG, CKEditor et son utilisation dans les détails pour bénéficier de l’éditeur HTML. La zone de texte reste disponible.
 
+STContractEnd=En fin de contrat
+STContractBefore=Avant la prestation n° %s
 STContractTab=Sous-totaux
 STContractHelp=Choisissez la première et la dernière prestation du bloc. À taille égale, le déplacement ou la copie reprend les sous-titres et les textes. Les prestations, la facturation et le PDF restent inchangés.
 STContractAfter=Texte libre après la première prestation sélectionnée

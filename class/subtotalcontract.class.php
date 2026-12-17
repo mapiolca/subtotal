@@ -260,6 +260,22 @@ class SubtotalContract
 		return $changes;
 	}
 
+	/** Move one independent row across the adjacent service, keeping native ranks intact. */
+	public function moveRow(string $revision, int $id, int $direction): bool
+	{
+		$row = $this->blocks[$id] ?? null;
+		if (!$row || $row['first'] || !in_array($direction, array(-1, 1), true) || !hash_equals($this->revision(), $revision)) {
+			return false;
+		}
+		$anchors = array_merge(array(0), array_keys($this->lines));
+		$index = array_search($row['last'], $anchors, true);
+		if ($index === false || !isset($anchors[$index + $direction])) {
+			return false;
+		}
+		$row['last'] = $anchors[$index + $direction];
+		return $this->save($revision, $id, $row, false);
+	}
+
 	/**
 	 * The controller checks permissions and CSRF. Recheck draft state and membership under lock.
 	 * @param Block $block
@@ -276,6 +292,10 @@ class SubtotalContract
 		if ($ok && $delete) {
 			$ok = $db->query('DELETE FROM '.MAIN_DB_PREFIX.'subtotal_contract WHERE entity = '.$this->entity
 				.' AND fk_contrat = '.$this->id.' AND rowid = '.$id);
+		} elseif ($ok && $id && !$this->blocks[$id]['first']) {
+			$row = $this->blocks[$id];
+			$row['last'] = $block['last'];
+			$ok = $row === $block && (!$row['last'] || isset($this->lines[$row['last']])) && $this->write($row, $id);
 		} elseif ($ok) {
 			$changes = $this->relocate($id, $copy, $block);
 			$next = $changes + $this->blocks;

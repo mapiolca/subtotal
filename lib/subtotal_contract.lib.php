@@ -9,8 +9,9 @@
  * @param array<int,string> $names Plain service labels
  * @param string $url Relative tab URL
  * @param bool $edit Allow editing
+ * @param bool $card Return to the native card after moving a row
  */
-function subtotalPrintContract($layout, $langs, array $names, string $url, bool $edit)
+function subtotalPrintContract($layout, $langs, array $names, string $url, bool $edit, bool $card = false)
 {
 	$bad = $layout->invalid($layout->blocks);
 	$totals = $layout->totals();
@@ -27,15 +28,32 @@ function subtotalPrintContract($layout, $langs, array $names, string $url, bool 
 			}
 		}
 	}
-	$actions = static function ($id) use ($edit, $url, $langs, $layout) {
+	$positions = array_flip(array_merge(array(0), array_keys($layout->lines)));
+	$revision = $layout->revision();
+	$actions = static function ($id) use ($edit, $url, $langs, $layout, $positions, $revision, $card) {
 		if (!$edit) {
 			return '';
 		}
 		$html = '';
-		foreach (array('edit' => 'Modify', 'copy' => 'Duplicate', 'remove' => 'Delete') as $mode => $key) {
-			if (!$layout->blocks[$id]['first'] && $mode !== 'remove') {
-				continue;
+		$row = $layout->blocks[$id];
+		if (!$row['first']) {
+			$index = $positions[$row['last']] ?? null;
+			if ($index !== null && $layout->lines) {
+				$html = '<form class="inline-block" method="post" action="'.$url.'">';
+				foreach (array('token' => newToken(), 'action' => 'move', 'block' => $id, 'revision' => $revision, 'card' => (int) $card) as $name => $value) {
+					$html .= '<input type="hidden" name="'.$name.'" value="'.$value.'">';
+				}
+				if ($index > 0) {
+					$html .= '<button type="submit" class="button_search" name="direction" value="-1">'.img_up().'</button>';
+				}
+				if ($index < count($layout->lines)) {
+					$html .= '<button type="submit" class="button_search" name="direction" value="1">'.img_down().'</button>';
+				}
+				$html .= '</form>';
 			}
+			return $html.' <a class="paddingleftonly" href="'.$url.'&amp;mode=remove&amp;block='.$id.'#stedit">'.img_delete().'</a>';
+		}
+		foreach (array('edit' => 'Modify', 'copy' => 'Duplicate', 'remove' => 'Delete') as $mode => $key) {
 			$html .= ' <a class="paddingleftonly" href="'.$url.'&amp;mode='.$mode.'&amp;block='.$id.'#stedit">'.$langs->trans($key).'</a>';
 		}
 		return $html;

@@ -406,6 +406,14 @@ class ActionsSubtotal
 		$titleSource = $object;
 		if ($contractLayout instanceof SubtotalContract) {
 			$freeTextConfig['revision'] = $contractLayout->revision();
+			if ($contractLayout->lines) {
+				$positions = '<br><label for="subtotal_line_position">'.$langs->trans('Position').'</label> ';
+				$positions .= '<select id="subtotal_line_position" name="subtotal_line_position"><option value="0">'.$langs->trans('STContractEnd').'</option>';
+				for ($rank = 1; $rank <= count($contractLayout->lines); $rank++) {
+					$positions .= '<option value="'.$rank.'">'.$langs->trans('STContractBefore', $rank).'</option>';
+				}
+				$freeTextConfig['positions'] = $positions.'</select>'.ajax_combobox('subtotal_line_position');
+			}
 			// Only the selector receives virtual titles. Leave the native contract lines intact.
 			$titleSource = (object) array('lines' => array());
 			foreach ($contractLayout->blocks as $key => $block) {
@@ -526,7 +534,9 @@ class ActionsSubtotal
 							dialog_html += '<input id="sub-total-title" size="30" value="" placeholder="'+label+'" />';
 						}
 
-						if(jsSubTotalData.conf.MAIN_VIEW_LINE_NUMBER) {
+						if (subtotalFreeTextConfig.positions) {
+							dialog_html += subtotalFreeTextConfig.positions;
+						} else if (jsSubTotalData.conf.MAIN_VIEW_LINE_NUMBER) {
 							dialog_html += '&emsp;<input style="max-width: 80px;" id="subtotal_line_position" name="subtotal_line_position" type="number" min="0" step="1" size="1" text-align="right" placeholder="' + jsSubTotalData.langs.Position + '" />';
 						}
 
@@ -604,6 +614,12 @@ class ActionsSubtotal
 	                            }
 	                        }
 	                     });
+						if (subtotalFreeTextConfig.positions) {
+							var dialog = $('#dialog-prompt-subtotal');
+							dialog.find('select[name=under_title]').on('change.subtotalPosition', function () {
+								dialog.find('#subtotal_line_position').prop('disabled', Number(this.value) > 0);
+							}).trigger('change.subtotalPosition');
+						}
 					     window.SubtotalFreeText.attach($('#dialog-prompt-subtotal'), subtotalFreeTextConfig);
 					}
 
@@ -3940,10 +3956,10 @@ class ActionsSubtotal
 				setEventMessages($langs->trans('STContractError'), null, 'errors');
 				return 0;
 			}
-			$edit = $user->hasRight('contrat', 'creer') && (int) $object->status === Contrat::STATUS_DRAFT;
+			$edit = empty($user->socid) && $user->hasRight('contrat', 'creer') && (int) $object->status === Contrat::STATUS_DRAFT;
 			if ($layout->blocks) {
 				print '<div id="st-contract-rows" hidden>';
-				subtotalPrintContract($layout, $langs, array_fill_keys(array_keys($layout->lines), ''), dol_buildpath('/subtotal/contract.php', 1).'?id='.(int) $object->id, $edit);
+				subtotalPrintContract($layout, $langs, array_fill_keys(array_keys($layout->lines), ''), dol_buildpath('/subtotal/contract.php', 1).'?id='.(int) $object->id, $edit, true);
 				print '</div><script src="'.dol_buildpath('/subtotal/js/contract.js', 1).'"></script>';
 			}
 			if ($edit && getDolGlobalInt('SUBTOTAL_ALLOW_ADD_BLOCK')) {

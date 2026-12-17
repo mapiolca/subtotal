@@ -20,6 +20,10 @@ function price2num($value, $mode)
 	checkContract($mode === 'MT', 'Native amount precision');
 	return $value;
 }
+function newToken() { return 'test-token'; }
+function img_up() { return 'Up'; }
+function img_down() { return 'Down'; }
+function img_delete() { return 'Delete'; }
 function price($value) { return (string) $value; }
 function dol_escape_htmltag($value) { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
 function dol_string_nohtmltag($value) { return strip_tags($value); }
@@ -205,7 +209,28 @@ ob_start();
 subtotalPrintContract($card, $langs, array(10 => 'Labour', 11 => 'Material'), 'contract.php?id=3', true);
 $rows = ob_get_clean();
 checkContract(strpos($rows, 'Installation') < strpos($rows, 'Labour') && strpos($rows, 'Material') < strpos($rows, 'Parts subtotal') && substr_count($rows, 'data-st-service') === 2, 'Card anchors');
+$db->query('INSERT INTO erp_contrat VALUES (4,3,0)');
+$db->query("INSERT INTO erp_contratdet VALUES (12,4,1,'Abonnement','',200,2,1)");
+$sample = new SubtotalContract($db, 4, 3);
+$sample->load();
+$heading = $sample->insertRow($sample->revision(), 1, 'EST', 0, 0);
+$sample->load();
+$closing = $sample->insertRow($sample->revision(), 99, 'Subtotal', 0, 0);
+$sample->load();
+checkContract($sample->totals()[$closing] === 0.0, 'Empty group after the service');
+$revision = $sample->revision();
+checkContract(!$sample->moveRow($revision, $heading, -2), 'Reject invalid direction');
+checkContract($sample->moveRow($revision, $heading, -1), 'Move heading before service');
+checkContract(!$sample->moveRow($revision, $heading, 1), 'Reject stale move');
+checkContract($sample->load() && $sample->totals()[$closing] === 200.0, 'Count the enclosed service once');
+checkContract(!$sample->moveRow($sample->revision(), $heading, -1), 'No move beyond start');
+ob_start();
+subtotalPrintContract($sample, $langs, array(12 => 'Abonnement'), 'contract.php?id=4', true);
+$html = ob_get_clean();
+checkContract(strpos($html, 'EST') < strpos($html, 'Abonnement') && substr_count($html, 'test-token') === 2, 'Position and protected actions');
+checkContract($sample->moveRow($sample->revision(), $heading, 1) && $sample->load() && $sample->totals()[$closing] === 0.0, 'Reverse the move');
 $db->query('UPDATE erp_contrat SET statut=1 WHERE rowid=3');
+checkContract(!$card->moveRow($card->revision(), $title, 1), 'Locked move refused');
 checkContract(!$card->insertRow($card->revision(), 50, 'Invalid', 0, 0), 'Locked contract refused');
 function getEntity($module) { return '3'; }
 function getDolGlobalInt($key) { return $key === 'SUBTOTAL_ALLOW_ADD_BLOCK' ? 1 : 0; }

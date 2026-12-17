@@ -37,7 +37,7 @@ if ($object->fetch($id) <= 0 || !in_array((int) $object->entity, array_map('intv
 	|| (!empty($user->socid) && (int) $object->socid !== (int) $user->socid)) {
 	accessforbidden();
 }
-$edit = $user->hasRight('contrat', 'creer') && (int) $object->status === Contrat::STATUS_DRAFT;
+$edit = empty($user->socid) && $user->hasRight('contrat', 'creer') && (int) $object->status === Contrat::STATUS_DRAFT;
 $layout = new SubtotalContract($db, $id, (int) $object->entity);
 $url = dol_buildpath('/subtotal/contract.php', 1).'?id='.$id;
 if (!$layout->load()) {
@@ -48,6 +48,18 @@ if (($block && !isset($layout->blocks[$block])) || (!$edit && ($mode || $block))
 	accessforbidden();
 }
 $item = $layout->blocks[$block] ?? array('first' => 0, 'last' => 0, 'depth' => 1, 'label' => '');
+if ($action === 'move') {
+	if (!$edit || $_SERVER['REQUEST_METHOD'] !== 'POST' || !GETPOST('token', 'alpha', 2)) {
+		accessforbidden();
+	}
+	$moved = $layout->moveRow(GETPOST('revision', 'aZ09', 2), $block, GETPOSTINT('direction', 2));
+	if (!$moved) {
+		setEventMessages($langs->trans('STContractError'), null, 'errors');
+	}
+	$back = GETPOSTINT('card', 2) ? dol_buildpath('/contrat/card.php', 1).'?id='.$id : $url;
+	header('Location: '.$back.'#row-st-'.$block);
+	exit;
+}
 if ($action === 'save' || $action === 'confirm_delete') {
 	// main.inc.php performs native CSRF validation before dispatch.
 	if (!$edit || $_SERVER['REQUEST_METHOD'] !== 'POST' || !GETPOST('token', 'alpha', 2)) {

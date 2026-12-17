@@ -242,6 +242,8 @@ CompatibilityFeatureFreeTextEditor=Predefined text HTML editor
 CompatibilityFeatureFreeTextEditorDescription=Native WYSIWYG editor in both dialogs; a textarea remains available when it is disabled.
 CompatibilityReasonFreeTextEditor=Enable the WYSIWYG module, CKEditor and its use in details to use the HTML editor. The textarea remains available.
 
+STContractEnd=End of contract
+STContractBefore=Before service %s
 STContractTab=Subtotals
 STContractHelp=Select the first and last services in the block. Moving or copying to a range of the same size includes subheadings and notes. Services, invoicing and the PDF stay unchanged.
 STContractAfter=Free text after the first selected service

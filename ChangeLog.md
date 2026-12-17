@@ -3,7 +3,7 @@ All notable changes to this project will be documented in this file.
 
 # 4.2.0 — En développement
 
-- Sur la fiche contrat, ajout de titres, de sous-totaux et de textes libres avec les mêmes boutons et fenêtres de saisie que sur les devis, commandes et factures.
+- Sur la fiche contrat, choix de la position et déplacement des annotations par flèches. Ajout de titres, de sous-totaux et de textes libres avec les mêmes boutons et fenêtres de saisie que sur les devis, commandes et factures.
 - Nouvel onglet Sous-totaux des contrats à partir de Dolibarr 20. Titres imbriqués, textes libres, déplacement et duplication de la structure sur les prestations existantes, calcul HT et consultation après validation.
 - Reprise lors de la création depuis un devis ou une commande du même tiers et de la même entité. Les prestations, la facturation et les modèles de documents restent inchangés.
 - Réactiver Subtotal pour installer la table des annotations et actualiser les hooks et onglets. Aucun changement des lignes existantes. Conservation du support historique du module hors contrats.

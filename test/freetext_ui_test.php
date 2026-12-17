@@ -106,6 +106,7 @@ $user->socid = 0;
 require_once __DIR__.'/../class/subtotalcontract.class.php';
 $contract = (object) array('element' => 'contrat', 'id' => 3, 'status' => 0);
 $layout = (new ReflectionClass(SubtotalContract::class))->newInstanceWithoutConstructor();
+$layout->lines = array(42 => (object) array('rowid' => 42));
 $layout->blocks = array(7 => array('first' => 0, 'last' => 0, 'depth' => 1, 'label' => 'Contract heading'));
 foreach (array(0, 1) as $explode) {
 	$conf->global->SUBTOTAL_FORCE_EXPLODE_ACTION_BTN = $explode;
@@ -114,6 +115,10 @@ foreach (array(0, 1) as $explode) {
 	$markup = ob_get_clean();
 	if (!preg_match('/let jsSubTotalData = (.+);/', $markup, $matches)) throw new RuntimeException('Missing contract controls');
 	$buttons = json_decode($matches[1], true)['buttons'];
+	if (!preg_match('/let subtotalFreeTextConfig = (.+);/', $markup, $config)
+		|| strpos(json_decode($config[1], true)['positions'], '<option value="1">') === false) {
+		throw new RuntimeException('Missing position before first service');
+	}
 	foreach (array('add_title_line', 'add_total_line', 'add_free_text') as $button) {
 		if (strpos($buttons, $button) === false) throw new RuntimeException('Missing contract action '.$button);
 	}
