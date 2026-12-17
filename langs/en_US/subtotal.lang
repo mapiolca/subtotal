@@ -1,8 +1,8 @@
 # SubTotal lang en_US 
 
 Module104777Name = SubTotal
-Module104777Desc = Allows to add titles and subtotals in proposal, orders and invoices
-Module104777DescLong = Adds titles, free text and subtotals to commercial documents, including situation invoices, PDF output and Multicompany boundaries.
+Module104777Desc = Headings and subtotals for proposals, orders, invoices and contracts (contracts require Dolibarr 20 or later)
+Module104777DescLong = Adds titles, free text and subtotals to commercial documents, including situation invoices, PDF output and Multicompany boundaries. Contracts use a dedicated tab without changing the PDF.
 
 About=About
 SubtotalAbout=About SubTotal
@@ -241,3 +241,18 @@ CompatibilityFeatureFreeTextDescription=Current entity dictionary, management wi
 CompatibilityFeatureFreeTextEditor=Predefined text HTML editor
 CompatibilityFeatureFreeTextEditorDescription=Native WYSIWYG editor in both dialogs; a textarea remains available when it is disabled.
 CompatibilityReasonFreeTextEditor=Enable the WYSIWYG module, CKEditor and its use in details to use the HTML editor. The textarea remains available.
+
+STContractTab=Subtotals
+STContractHelp=Select the first and last services in the block. Moving or copying to a range of the same size includes subheadings and notes. Services, invoicing and the PDF stay unchanged.
+STContractAfter=Free text after the first selected service
+STContractRequires=Requires Dolibarr 20 or later and the Contracts module enabled.
+STContractRepair=Check boundaries for
+STContractSubtotal=Subtotal
+STContractAdd=Add a block or text
+STContractDelete=Remove only this annotation from the contract?
+STContractLevel=Level %s heading and subtotal
+STContractText=Free text before the first selected service
+STContractFirst=First service
+STContractLast=Last service (ignored for free text)
+STContractError=Unable to save. Check the label, boundaries, levels and recent contract changes.
+STContractImportError=Unable to import subtotals from the source document.

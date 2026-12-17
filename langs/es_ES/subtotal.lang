@@ -1,6 +1,6 @@
 Module104777Name = SubTotal
-Module104777Desc = Permite agregar títulos y subtotales a los presupuestos, pedidos y facturas
-Module104777DescLong = Añade títulos, textos libres y subtotales a los documentos comerciales, incluidas las facturas de situación, los PDF y el perímetro Multicompany.
+Module104777Desc = Títulos y subtotales para presupuestos, pedidos, facturas y contratos (los contratos requieren Dolibarr 20 o posterior)
+Module104777DescLong = Añade títulos, textos libres y subtotales a los documentos comerciales, incluidas las facturas de situación, los PDF y el perímetro Multicompany. Los contratos tienen una pestaña específica sin cambios en el PDF.
 
 About=Acerca de
 SubtotalAbout=Acerca de SubTotal
@@ -242,3 +242,18 @@ CompatibilityFeatureFreeTextDescription=Diccionario de la entidad actual, gesti�
 CompatibilityFeatureFreeTextEditor=Editor HTML de textos predefinidos
 CompatibilityFeatureFreeTextEditorDescription=Editor WYSIWYG nativo en ambos diálogos; el área de texto sigue disponible cuando está desactivado.
 CompatibilityReasonFreeTextEditor=Active el módulo WYSIWYG, CKEditor y su uso en los detalles para utilizar el editor HTML. El área de texto sigue disponible.
+
+STContractTab=Subtotales
+STContractHelp=Seleccione el primer y el último servicio del bloque. Al mover o copiar a un intervalo del mismo tamaño se incluyen los subtítulos y los textos. Los servicios, la facturación y el PDF no cambian.
+STContractAfter=Texto libre después del primer servicio seleccionado
+STContractRequires=Requiere Dolibarr 20 o posterior y el módulo Contratos activo.
+STContractRepair=Revise los límites de
+STContractSubtotal=Subtotal
+STContractAdd=Añadir un bloque o texto
+STContractDelete=¿Eliminar solo esta anotación del contrato?
+STContractLevel=Título y subtotal de nivel %s
+STContractText=Texto libre antes del primer servicio seleccionado
+STContractFirst=Primer servicio
+STContractLast=Último servicio (se ignora para texto libre)
+STContractError=No se pudo guardar. Revise el texto, los límites, los niveles y los cambios recientes del contrato.
+STContractImportError=No se pudieron importar los subtotales del documento de origen.

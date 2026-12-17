@@ -68,7 +68,7 @@ class modSubtotal extends DolibarrModules
 		$this->description = 'Module104777Desc';
 		$this->descriptionlong = 'Module104777DescLong';
 		// Possible values for version are: 'development', 'experimental' or version
-		$this->version = '4.1.1';
+		$this->version = '4.2.0';
 
 		// Key used in llx_const table to save module status enabled/disabled
 		// (where MYMODULE is value of property name of module in uppercase)
@@ -185,16 +185,17 @@ class modSubtotal extends DolibarrModules
 
 
 
-		// Array to add new pages in new tabs
-		// Example:
-		$this->tabs = array(
-			//	// To add a new tab identified by code tabname1
-			//	'objecttype:+tabname1:Title1:langfile@titre:$user->rights->titre->read:/titre/mynewtab1.php?id=__ID__',
-			//	// To add another new tab identified by code tabname2
-			//	'objecttype:+tabname2:Title2:langfile@titre:$user->rights->othermodule->read:/titre/mynewtab2.php?id=__ID__',
-			//	// To remove an existing tab identified by code tabname
-			//	'objecttype:-tabname'
-		);
+		$compatibility = __DIR__.'/../../class/subtotalcompatibility.class.php';
+		$this->tabs = array();
+		if (is_readable($compatibility)) {
+			require_once $compatibility;
+			if (SubtotalCompatibility::supportsContracts()) {
+				$this->module_parts['hooks'][] = 'contractcard';
+				$this->tabs[] = 'contract:+subtotalcontract:STContractTab:subtotal@subtotal:isModEnabled("contract") && $user->hasRight("contrat", "lire"):/subtotal/contract.php?id=__ID__';
+			}
+		} else {
+			$this->error = 'SubtotalCompatibilityUnavailable';
+		}
 		// where objecttype can be
 		// 'thirdparty'			to add a tab in third party view
 		// 'intervention'		to add a tab in intervention view

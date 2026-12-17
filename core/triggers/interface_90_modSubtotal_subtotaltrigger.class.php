@@ -48,7 +48,7 @@ class Interfacesubtotaltrigger extends DolibarrTriggers
         $this->family = 'ATM Consulting x Les Métiers du Bâtiment';
         $this->description = 'SubtotalTriggerDescription';
         // 'development', 'experimental', 'dolibarr' or version
-        $this->version = '4.1.1';
+        $this->version = '4.2.0';
         $this->picto = 'subtotal@subtotal';
     }
 
@@ -832,6 +832,14 @@ class Interfacesubtotaltrigger extends DolibarrTriggers
                 "Trigger '" . $this->name . "' for action '$action' launched by " . __FILE__ . ". id=" . $object->id
             );
         } elseif ($action == 'CONTRACT_DELETE') {
+			// Native deletion has authorized this parent and owns the transaction.
+			if (version_compare(DOL_VERSION, '20.0.0', '>=') && $object instanceof Contrat && $object->id > 0 && $object->entity > 0) {
+				if (!$this->db->query('DELETE FROM '.MAIN_DB_PREFIX.'subtotal_contract WHERE fk_contrat = '.((int) $object->id)
+					.' AND entity = '.((int) $object->entity))) {
+					$this->error = 'SubtotalContractDeleteFailed';
+					return -1;
+				}
+			}
             dol_syslog(
                 "Trigger '" . $this->name . "' for action '$action' launched by " . __FILE__ . ". id=" . $object->id
             );

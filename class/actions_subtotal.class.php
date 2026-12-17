@@ -13,6 +13,55 @@ include_once DOL_DOCUMENT_ROOT.'/comm/propal/class/propal.class.php';
 
 class ActionsSubtotal
 {
+	/**
+	 * Preserve the native conversion and only attach annotations to matching services.
+	 * @param array{objFrom?:CommonObject|null} $parameters
+	 * @param CommonObject $object
+	 * @param string $action
+	 * @param HookManager $hookmanager
+	 * @return int
+	 */
+	public function createFrom($parameters, &$object, &$action, $hookmanager)
+	{
+		global $user, $langs;
+		$source = $parameters['objFrom'] ?? null;
+		if (!($object instanceof Contrat) || !($source instanceof Propal || $source instanceof Commande)
+			|| empty($object->id) || empty($source->id) || empty($source->lines)
+			|| !isModEnabled('subtotal') || !$user->hasRight('contrat', 'lire') || !$user->hasRight('contrat', 'creer')
+			|| ($source instanceof Propal ? !$user->hasRight('propal', 'lire') : !$user->hasRight('commande', 'lire'))) {
+			return 0;
+		}
+		require_once __DIR__.'/subtotalcompatibility.class.php';
+		if (!SubtotalCompatibility::isFeatureAvailable('contracts')
+			|| !checkUserAccessToObject($user, array($source->element), $source->id, $source->table_element)
+			|| !checkUserAccessToObject($user, array('contrat'), $object->id)
+			|| (int) $source->socid !== (int) $object->socid) {
+			return 0;
+		}
+		$target = new Contrat($this->db);
+		if ($target->fetch($object->id) <= 0 || (int) $target->status !== Contrat::STATUS_DRAFT
+			|| (int) $target->socid !== (int) $source->socid || (int) $target->entity !== (int) $source->entity) {
+			return 0;
+		}
+		foreach ($source->lines as $line) {
+			if (TSubtotal::isTitle($line) || TSubtotal::isFreeText($line)) {
+				require_once __DIR__.'/subtotalcontract.class.php';
+				$layout = new SubtotalContract($this->db, (int) $target->id, (int) $target->entity);
+				$result = $layout->import($source->lines);
+				if ($result === 0) {
+					$langs->load('subtotal@subtotal');
+					setEventMessages($langs->trans('STContractImportError'), null, 'warnings');
+				} elseif ($result < 0) {
+					$langs->load('subtotal@subtotal');
+					$this->error = $langs->trans('STContractImportError');
+					return -1;
+				}
+				break;
+			}
+		}
+		return 0;
+	}
+
 	/** @var DoliDB */
 	public $db;
 
@@ -212,6 +261,9 @@ class ActionsSubtotal
 
     function formObjectOptions($parameters, &$object, &$action, $hookmanager)
     {
+		if ($object instanceof Contrat) {
+			return 0;
+		}
       	global $langs,$db,$user, $conf;
 
 		$langs->load('subtotal@subtotal');
@@ -751,6 +803,9 @@ class ActionsSubtotal
 	 */
 	function doActions($parameters, &$object, $action, $hookmanager)
 	{
+		if ($object instanceof Contrat) {
+			return 0;
+		}
 		global $db, $conf, $langs,$user;
 		$contextArray = array();
 		if (isset($parameters['context'])) $contextArray = explode(':', $parameters['context']);
@@ -3848,6 +3903,9 @@ class ActionsSubtotal
     }
 
 	function addMoreActionsButtons($parameters, &$object, &$action, $hookmanager) {
+		if ($object instanceof Contrat) {
+			return 0;
+		}
 		global $langs, $db;
 
 		if ($object->statut == 0 && getDolGlobalString('SUBTOTAL_MANAGE_COMPRIS_NONCOMPRIS') && $action != 'editline')

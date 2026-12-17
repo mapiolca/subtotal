@@ -1,4 +1,14 @@
-# Subtotal 4.1.1
+# Subtotal 4.2.0
+
+## Contracts
+
+On Dolibarr 20 or later, enable Contracts and reactivate Subtotal after upgrading to install `subtotal_contract` and refresh tabs and hooks. Existing contracts start with no annotations.
+
+Open **Subtotals** on a draft contract. Select the first and last services and a heading level (1–9), or attach a plain text note before or after a service. Editing requires contract creation rights. Readers can view validated contracts. Totals use native pre-tax amounts once per service per group. Repair missing or crossing boundaries after native service edits.
+
+Moving or copying a heading to an equally sized range includes nested headings and notes. Resizing or deleting affects the selected annotation only. The native proposal/order conversion imports nonempty groups once for the same third party and entity with sufficient access, respecting CONTRACT_SUPPORT_PRODUCTS. Ambiguous matches skip the layout with a warning. Contract deletion removes the layout. No changes to native services, billing, PDF/ODT models or REST API.
+
+## Commercial documents
 
 Version 4.1.1 fixes extra pages caused by title backgrounds during automatic page breaks. Explicit page breaks before titles and existing document models are preserved; no migration or configuration change is required.
 

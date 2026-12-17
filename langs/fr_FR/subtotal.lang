@@ -1,6 +1,6 @@
 Module104777Name = Sous-Total
-Module104777Desc = Permet l'ajout de titre et de sous-totaux sur les propositions commerciales, commandes et factures
-Module104777DescLong = Ajoute des titres, des textes libres et des sous-totaux aux documents commerciaux, avec prise en charge des factures de situation, des PDF et du périmètre Multicompany.
+Module104777Desc = Titres et sous-totaux sur les devis, commandes, factures et contrats (Dolibarr 20 ou supérieur pour les contrats)
+Module104777DescLong = Ajoute des titres, des textes libres et des sous-totaux aux documents commerciaux, avec prise en charge des factures de situation, des PDF et du périmètre Multicompany. Les contrats disposent d’un onglet dédié sans modification du PDF.
 
 About=À propos
 SubtotalAbout=À propos de Sous-Total
@@ -240,3 +240,18 @@ CompatibilityFeatureFreeTextDescription=Dictionnaire de l’entité courante, ge
 CompatibilityFeatureFreeTextEditor=Éditeur HTML des textes prédéfinis
 CompatibilityFeatureFreeTextEditorDescription=Éditeur WYSIWYG natif dans les deux modales ; zone de texte conservée lorsqu’il est désactivé.
 CompatibilityReasonFreeTextEditor=Activer le module WYSIWYG, CKEditor et son utilisation dans les détails pour bénéficier de l’éditeur HTML. La zone de texte reste disponible.
+
+STContractTab=Sous-totaux
+STContractHelp=Choisissez la première et la dernière prestation du bloc. À taille égale, le déplacement ou la copie reprend les sous-titres et les textes. Les prestations, la facturation et le PDF restent inchangés.
+STContractAfter=Texte libre après la première prestation sélectionnée
+STContractRequires=Nécessite Dolibarr 20 ou supérieur et le module Contrats actif.
+STContractRepair=Bornes à corriger pour
+STContractSubtotal=Sous-total
+STContractAdd=Ajouter un bloc ou un texte
+STContractDelete=Supprimer uniquement cette annotation du contrat ?
+STContractLevel=Titre et sous-total de niveau %s
+STContractText=Texte libre avant la première prestation sélectionnée
+STContractFirst=Première prestation
+STContractLast=Dernière prestation (ignorée pour un texte libre)
+STContractError=Enregistrement impossible. Vérifiez le libellé, les bornes, les niveaux et les changements récents du contrat.
+STContractImportError=Impossible de reprendre les sous-totaux du document source.

@@ -1,0 +1,65 @@
+<?php
+/* Copyright (C) 2026 Pierre Ardoin <developpeur@lesmetiersdubatiment.fr>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * @param SubtotalContract $layout Authorized contract annotations
+ * @param Translate $langs Translations
+ * @param array<int,string> $names Plain service labels
+ * @param string $url Relative tab URL
+ * @param bool $edit Allow editing
+ */
+function subtotalPrintContract($layout, $langs, array $names, string $url, bool $edit)
+{
+	$bad = $layout->invalid($layout->blocks);
+	$totals = $layout->totals();
+	$start = $end = $trailing = array();
+	foreach ($layout->blocks as $id => $block) {
+		if ($block['depth'] < 0 && !isset($bad[$id])) {
+			$trailing[$block['last']][] = $id;
+		} elseif (!isset($bad[$id])) {
+			$start[$block['first']][$id] = $block['depth'] ?: 10;
+			if ($block['depth']) {
+				$end[$block['last']][$id] = $block['depth'];
+			}
+		}
+	}
+	$actions = static function ($id) use ($edit, $url, $langs) {
+		if (!$edit) {
+			return '';
+		}
+		$html = '';
+		foreach (array('edit' => 'Modify', 'copy' => 'Duplicate', 'remove' => 'Delete') as $mode => $key) {
+			$html .= ' <a class="paddingleftonly" href="'.$url.'&amp;mode='.$mode.'&amp;block='.$id.'#stedit">'.$langs->trans($key).'</a>';
+		}
+		return $html;
+	};
+	print '<div class="div-table-responsive-no-min"><table class="noborder centpercent">';
+	print '<tr class="liste_titre"><th>'.$langs->trans('Designation').'</th><th class="right">'.$langs->trans('TotalHT').'</th><th></th></tr>';
+	foreach ($bad as $id => $unused) {
+		print '<tr class="oddeven"><td colspan="2" class="warning">'.$langs->trans('STContractRepair').' '.dol_escape_htmltag($layout->blocks[$id]['label']).'</td><td class="right">'.$actions($id).'</td></tr>';
+	}
+	if (!$names) {
+		print '<tr class="oddeven"><td colspan="3" class="opacitymedium">'.$langs->trans('NoRecordFound').'</td></tr>';
+	}
+	foreach ($names as $key => $name) {
+		$before = $start[$key] ?? array();
+		asort($before);
+		foreach ($before as $id => $level) {
+			$text = nl2br(dol_escape_htmltag($layout->blocks[$id]['label']));
+			print '<tr class="oddeven"><td colspan="2">'.($level === 10 ? $text : '<strong>'.str_repeat('&nbsp;', 3 * ($level - 1)).$text.'</strong>').'</td><td class="right">'.$actions($id).'</td></tr>';
+		}
+		$value = $layout->lines[$key]->total_ht;
+		print '<tr class="oddeven"><td>'.dol_escape_htmltag($name).'</td><td class="right">'.(is_numeric($value) ? price($value) : '—').'</td><td></td></tr>';
+		$after = $end[$key] ?? array();
+		arsort($after);
+		foreach ($after as $id => $level) {
+			print '<tr class="liste_total"><td>'.$langs->trans('STContractSubtotal').' '.dol_escape_htmltag($layout->blocks[$id]['label']).'</td><td class="right">'.(isset($totals[$id]) ? price($totals[$id]) : '—').'</td><td></td></tr>';
+		}
+		foreach ($trailing[$key] ?? array() as $id) {
+			print '<tr class="oddeven"><td colspan="2">'.nl2br(dol_escape_htmltag($layout->blocks[$id]['label'])).'</td><td class="right">'.$actions($id).'</td></tr>';
+		}
+	}
+	print '</table></div>';
+}
